@@ -1,0 +1,12 @@
+{
+  "name": "perritoya",
+  "version": "1.0.0",
+  "description": "BeReal para paseos de perros: el paseador manda una foto en vivo y el dueño la ve con la hora del servidor.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
