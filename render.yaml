@@ -1,0 +1,8 @@
+# Configuración para publicar en Render (render.com)
+services:
+  - type: web          # un servidor web
+    name: perritoya
+    runtime: node      # corre con Node
+    plan: free         # plan gratis
+    buildCommand: npm install   # instala Express
+    startCommand: npm start     # prende server.js
