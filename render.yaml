@@ -6,3 +6,6 @@ services:
     plan: free         # plan gratis
     buildCommand: npm install   # instala Express
     startCommand: npm start     # prende server.js
+    envVars:
+      - key: TZ                 # zona horaria del servidor
+        value: America/Argentina/Buenos_Aires
