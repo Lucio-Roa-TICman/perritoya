@@ -4,11 +4,15 @@
 
 const express = require('express');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const app = express();
 const PUERTO = process.env.PORT || 3000;
-const ARCHIVO = path.join(__dirname, 'datos.json');
+// en Vercel solo se puede escribir en la carpeta temporal (/tmp)
+const ARCHIVO = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'datos.json')
+  : path.join(__dirname, 'datos.json');
 
 app.use(express.json({ limit: '5mb' }));                 // entiende JSON (las fotos vienen en base64)
 app.use(express.static(path.join(__dirname, 'public'))); // sirve index.html y app.js
