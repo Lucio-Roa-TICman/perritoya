@@ -8,7 +8,7 @@
   <!-- Color de la barra del navegador del celular = el fondo de la app -->
   <meta name="theme-color" content="#0B0A09">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="PerritoYa: el paseador manda una foto en vivo y el dueño ve dónde y a qué hora fue.">
+  <meta name="description" content="PerritoYa: el paseador saca la foto en el momento y el dueño la ve en el calendario de su perro, en el mapa.">
   <title>PerritoYa</title>
 
   <!-- Fuentes de Google: Bricolage Grotesque (títulos) y Poppins (el resto) -->
@@ -150,8 +150,10 @@
     }
     .digito:not(:placeholder-shown), .digito:focus { border-color: var(--lado); } /* con número = color del lado */
 
-    /* Tarjeta (perro, día) */
+    /* Tarjeta (perro, día). Si es un botón, se oscurece al tocarla. */
     .tarjeta { background: var(--superficie); border: 1px solid var(--borde); border-radius: 20px; }
+    button.tarjeta { width: 100%; text-align: left; }
+    button.tarjeta:active { background: var(--borde); }
 
     /* Mapa con las esquinas redondas */
     .mapa { border-radius: 20px; overflow: hidden; border: 1px solid var(--borde); background: var(--superficie); }
@@ -163,7 +165,34 @@
     /* El mapa viene claro: lo invertimos (blanco→negro) y giramos el tono para que el agua siga azul */
     .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.4); }
 
-    /* Huellitas de "Enviando…" (en el paso 4 las vamos a animar) */
+    /* Calendario de la semana (dueño): 7 días; el elegido se pinta de verde */
+    .dia {
+      flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px;
+      padding: 6px 0 8px; border-radius: 12px; background: var(--fondo);
+    }
+    .dia [data-corto] { color: var(--texto-suave); }
+    .dia[aria-pressed="true"],
+    .dia[aria-pressed="true"] [data-corto] { background: var(--lado); color: var(--fondo); }
+    .dia .punto { width: 6px; height: 6px; border-radius: 50%; background: var(--lado); }
+    .dia[aria-pressed="true"] .punto { background: var(--fondo); }
+
+    /* Pin de foto en el mapa (dueño): la foto chiquita con su hora abajo */
+    .pin { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .pin-foto {
+      width: 44px; height: 44px; border-radius: 12px; overflow: hidden; display: grid; place-items: center;
+      background: var(--superficie); color: var(--lado); border: 2px solid var(--lado);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, .5);
+    }
+    .pin-foto img { width: 100%; height: 100%; object-fit: cover; }
+    .pin-foto svg { width: 22px; height: 22px; }
+    .pin-hora {
+      font: 600 11px/1 'Poppins', sans-serif; padding: 3px 6px; border-radius: 999px;
+      background: var(--fondo); color: var(--lado); box-shadow: inset 0 0 0 1px var(--lado);
+    }
+    .pin.elegido .pin-foto { width: 60px; height: 60px; border-width: 3px; }
+    .pin.elegido .pin-hora { background: var(--lado); color: var(--fondo); }
+
+    /* Huellitas de "Enviando…" */
     .huella { position: absolute; width: 32px; height: 32px; color: var(--lado); transform: rotate(90deg); }
   </style>
 </head>
@@ -184,6 +213,12 @@
     </symbol>
     <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="m5 12 5 5 9-10"/>
+    </symbol>
+    <symbol id="i-flecha" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m9 6 6 6-6 6"/>
+    </symbol>
+    <symbol id="i-atras" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m15 6-6 6 6 6"/>
     </symbol>
   </svg>
 
@@ -209,7 +244,7 @@
       </div>
     </section>
 
-    <!-- ============ PANTALLAS 2 y 3 · LOGIN (una sola, cambia de color según el lado) ============ -->
+    <!-- ============ PANTALLAS 2 y 8 · LOGIN (una sola, cambia de color y de texto según el lado) ============ -->
     <section class="pantalla" data-pantalla="login" hidden>
       <header class="flex items-center justify-between">
         <button class="w-11 h-11 -ml-3 grid place-items-center" type="button" data-ir="inicio" aria-label="Volver">
@@ -221,12 +256,16 @@
       <form id="form-login" class="flex flex-col gap-6 flex-1" novalidate>
         <div class="flex flex-col gap-2">
           <h1 class="t-titulo">Hola, <span data-solo="paseador">paseador</span><span data-solo="dueno">dueño</span></h1>
-          <p class="t-texto text-suave">Entrá con tu nombre y tu código de 4 números.</p>
+          <!-- Cada lado sabe de dónde sale su código: así nadie se traba en la primera pantalla -->
+          <p class="t-texto text-suave">
+            <span data-solo="paseador">Entrá con tu nombre y el código de 4 números que te mandó PerritoYa.</span>
+            <span data-solo="dueno">Entrá con tu nombre y el código de 4 números que te pasó tu paseador.</span>
+          </p>
         </div>
 
         <div class="flex flex-col gap-2">
           <label class="t-etiqueta text-suave" for="nombre">Nombre</label>
-          <input class="campo t-texto" id="nombre" name="nombre" autocomplete="username" autocapitalize="words" placeholder="Tu nombre" required>
+          <input class="campo t-texto" id="nombre" name="nombre" autocomplete="username" autocapitalize="words" maxlength="30" placeholder="Tu nombre" required>
         </div>
 
         <fieldset class="flex flex-col gap-2 min-w-0">
@@ -252,28 +291,58 @@
       </form>
     </section>
 
-    <!-- ============ PANTALLA 4 · PASEADOR: PERROS DEL DÍA ============ -->
+    <!-- ============ PANTALLA 3 · PASEADOR: PERROS DE HOY ============ -->
     <section class="pantalla" data-pantalla="perros" hidden>
       <header class="flex items-center justify-between">
         <div class="flex items-center gap-2">
           <svg class="w-6 h-6 text-lado" aria-hidden="true"><use href="#i-huella"/></svg>
           <span class="t-subtitulo">PerritoYa</span>
         </div>
-        <span class="etiqueta t-nota">PASEADOR</span>
+        <div class="flex items-center gap-1">
+          <button class="t-nota text-suave px-3 h-11" type="button" data-ir="inicio">Salir</button>
+          <span class="etiqueta t-nota">PASEADOR</span>
+        </div>
       </header>
       <div class="flex flex-col gap-1">
         <h1 class="t-titulo">Perros de hoy</h1>
-        <p class="t-secundario text-suave" id="fecha-hoy">Lunes 7 de diciembre</p>
+        <p class="t-secundario text-suave"><span id="fecha-hoy">Lunes 7 de diciembre</span> · tocá un perro para sacarle la foto</p>
       </div>
       <!-- app.js llena esta lista usando el molde <template id="tpl-perro"> -->
-      <ul class="flex flex-col gap-3" id="lista-perros"></ul>
+      <ul class="flex flex-col gap-3" id="lista-perros" aria-live="polite"></ul>
       <div class="flex-1"></div>
       <div class="flex flex-col gap-3">
-        <button class="btn" type="button" data-ir="camara">
-          <span class="w-2 h-2 rounded-full bg-fondo"></span>
-          <span class="btn-texto t-fuerte">Paseo en vivo</span>
-        </button>
+        <button class="btn t-fuerte" type="button" data-ir="invitar">Invitar dueños</button>
         <button class="btn-borde t-fuerte" type="button" data-ir="mapa">Ver mapa de hoy</button>
+      </div>
+    </section>
+
+    <!-- ============ PANTALLA 4 · PASEADOR: INVITAR DUEÑOS ============ -->
+    <section class="pantalla" data-pantalla="invitar" hidden>
+      <header class="flex items-center justify-between">
+        <button class="w-11 h-11 -ml-3 grid place-items-center" type="button" data-ir="perros" aria-label="Volver">
+          <svg class="w-6 h-6"><use href="#i-volver"/></svg>
+        </button>
+        <span class="etiqueta t-nota">PASEADOR</span>
+      </header>
+      <div class="flex flex-col gap-2">
+        <h1 class="t-titulo">Invitá a tus clientes</h1>
+        <p class="t-texto text-suave">Mandale este código a cada dueño. Entra con su nombre y este código, y ve solo a sus perros.</p>
+      </div>
+      <div class="tarjeta flex flex-col items-center gap-4 p-5" style="border: 1.5px solid var(--lado)">
+        <p class="t-nota text-lado">CÓDIGO PARA DUEÑOS</p>
+        <!-- app.js pone acá los 4 números del código para dueños -->
+        <div class="flex gap-3" id="codigo-duenos" aria-label="Código para dueños"></div>
+        <p class="t-secundario text-suave text-center">Este código es para tus clientes. El tuyo para entrar es otro y no se comparte.</p>
+      </div>
+      <ol class="flex flex-col gap-3 t-secundario">
+        <li class="flex items-center gap-3"><span class="w-6 h-6 shrink-0 rounded-full grid place-items-center t-nota text-lado" style="box-shadow: inset 0 0 0 1.5px var(--lado)">1</span>Se lo mandás por WhatsApp.</li>
+        <li class="flex items-center gap-3"><span class="w-6 h-6 shrink-0 rounded-full grid place-items-center t-nota text-lado" style="box-shadow: inset 0 0 0 1.5px var(--lado)">2</span>El dueño entra con su nombre y el código.</li>
+        <li class="flex items-center gap-3"><span class="w-6 h-6 shrink-0 rounded-full grid place-items-center t-nota text-lado" style="box-shadow: inset 0 0 0 1.5px var(--lado)">3</span>Carga sus perros y aparecen en tu lista.</li>
+      </ol>
+      <div class="flex-1"></div>
+      <div class="flex flex-col gap-3">
+        <a class="btn t-fuerte" id="btn-whatsapp" href="#" target="_blank" rel="noopener">Compartir por WhatsApp</a>
+        <button class="btn-borde t-fuerte" type="button" id="btn-copiar">Copiar código</button>
       </div>
     </section>
 
@@ -309,7 +378,7 @@
       </div>
       <button class="btn t-fuerte relative z-10" type="button" id="btn-reintentar" hidden>Reintentar</button>
       <div class="flex-1"></div>
-      <!-- Detalle propio: huellitas que cruzan la pantalla (se animan en el paso 4) -->
+      <!-- Detalle propio: huellitas que cruzan la pantalla -->
       <div aria-hidden="true">
         <svg class="huella" style="left:24px;  bottom:82px;  opacity:.15"><use href="#i-huella"/></svg>
         <svg class="huella" style="left:74px;  bottom:122px; opacity:.29"><use href="#i-huella"/></svg>
@@ -339,27 +408,135 @@
         <div class="flex flex-wrap gap-2" id="horas-paseador"></div>
       </div>
       <div class="flex-1"></div>
-      <button class="btn-borde t-fuerte" type="button" data-ir="perros">Volver a mis perros</button>
+      <button class="btn-borde t-fuerte" type="button" data-ir="perros">Volver a perros de hoy</button>
     </section>
 
-    <!-- ============ PANTALLA 8 · DUEÑO: SEMANA ============ -->
-    <section class="pantalla" data-pantalla="semana" hidden>
+    <!-- ============ PANTALLA 9 · DUEÑO: MIS PERROS ============ -->
+    <section class="pantalla" data-pantalla="misperros" hidden>
       <header class="flex items-center justify-between">
         <div class="flex items-center gap-2">
           <svg class="w-6 h-6 text-lado" aria-hidden="true"><use href="#i-huella"/></svg>
           <span class="t-subtitulo">PerritoYa</span>
         </div>
+        <div class="flex items-center gap-1">
+          <button class="t-nota text-suave px-3 h-11" type="button" data-ir="inicio">Salir</button>
+          <span class="etiqueta t-nota">DUEÑO</span>
+        </div>
+      </header>
+      <div class="flex flex-col gap-1">
+        <h1 class="t-titulo">Hola, <span id="hola-dueno">Ana</span></h1>
+        <p class="t-secundario text-suave">Tocá un perro para ver su semana.</p>
+      </div>
+      <!-- La cantidad de perros, grande: se entiende de un vistazo -->
+      <div class="tarjeta flex items-center gap-4 p-4" style="border: 1.5px solid var(--lado)">
+        <span class="w-16 h-16 shrink-0 rounded-2xl grid place-items-center bg-lado text-fondo t-titulo" id="cantidad-perros">0</span>
+        <span class="flex flex-col">
+          <span class="t-fuerte" id="cantidad-texto">perros a tu nombre</span>
+          <span class="t-secundario text-suave" id="cantidad-detalle">Los pasea Juan</span>
+        </span>
+      </div>
+      <!-- app.js llena esta lista usando el molde <template id="tpl-mi-perro"> -->
+      <ul class="flex flex-col gap-3" id="lista-mis-perros" aria-live="polite"></ul>
+      <div class="flex-1"></div>
+      <div class="flex flex-col gap-3">
+        <button class="btn t-fuerte" type="button" data-ir="agregar">+ Agregar perro</button>
+        <p class="t-secundario text-suave text-center">Cada perro tiene su propio calendario de paseos.</p>
+      </div>
+    </section>
+
+    <!-- ============ PANTALLA 10 · DUEÑO: AGREGAR PERRO ============ -->
+    <section class="pantalla" data-pantalla="agregar" hidden>
+      <header class="flex items-center justify-between">
+        <button class="w-11 h-11 -ml-3 grid place-items-center" type="button" data-ir="misperros" aria-label="Volver a mis perros">
+          <svg class="w-6 h-6"><use href="#i-volver"/></svg>
+        </button>
+        <span class="etiqueta t-nota">DUEÑO</span>
+      </header>
+      <form id="form-perro" class="flex flex-col gap-6 flex-1" novalidate>
+        <div class="flex flex-col gap-2">
+          <h1 class="t-titulo">Agregar perro</h1>
+          <p class="t-texto text-suave">Completá sus datos. <span class="nombre-paseador">Juan</span> lo va a ver en su lista y ya le puede sacar fotos.</p>
+        </div>
+        <div class="flex flex-col gap-2">
+          <label class="t-etiqueta text-suave" for="perro-nombre">Nombre del perro</label>
+          <input class="campo t-texto" id="perro-nombre" autocapitalize="words" autocomplete="off" maxlength="30" placeholder="Ej.: Mora" required>
+        </div>
+        <div class="flex flex-col gap-2">
+          <label class="t-etiqueta text-suave" for="perro-raza">Raza (opcional)</label>
+          <input class="campo t-texto" id="perro-raza" autocapitalize="words" autocomplete="off" maxlength="30" placeholder="Ej.: Beagle">
+        </div>
+        <p class="tarjeta flex items-center gap-3 p-4 t-secundario">
+          <svg class="w-6 h-6 shrink-0 text-lado" aria-hidden="true"><use href="#i-huella"/></svg>
+          <span id="perro-nota">Las fotos de tu perro van a tener su propio calendario.</span>
+        </p>
+        <div class="flex-1"></div>
+        <div class="flex flex-col gap-3">
+          <p class="t-secundario text-center" id="perro-mensaje" aria-live="polite"></p>
+          <button class="btn" type="submit" id="btn-guardar-perro" disabled>
+            <span class="btn-texto t-fuerte">Guardar perro</span>
+            <span class="puntos" aria-hidden="true"><i></i><i></i><i></i></span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ============ PANTALLA 11 · DUEÑO: LA SEMANA DEL PERRO (calendario + mapa) ============ -->
+    <section class="pantalla" data-pantalla="semana" hidden>
+      <header class="flex items-center justify-between">
+        <button class="w-11 h-11 -ml-3 grid place-items-center" type="button" data-ir="misperros" aria-label="Volver a mis perros">
+          <svg class="w-6 h-6"><use href="#i-volver"/></svg>
+        </button>
         <span class="etiqueta t-nota">DUEÑO</span>
       </header>
       <div class="flex flex-col gap-1">
-        <h1 class="t-titulo">La semana de <span id="nombre-perro">Toby</span></h1>
-        <p class="t-secundario text-suave">Tocá un día para ver la foto del paseo.</p>
+        <h1 class="t-titulo">La semana de <span class="nombre-perro">Toby</span></h1>
+        <p class="t-secundario text-suave">Tocá un día y mirá dónde se sacó la foto.</p>
       </div>
-      <!-- app.js llena esta lista usando el molde <template id="tpl-dia"> -->
-      <ul class="flex flex-col gap-2" id="lista-dias"></ul>
+
+      <!-- El calendario: 7 días. Punto = hubo paseo. Pintado = el día que estás viendo. -->
+      <div class="tarjeta flex flex-col gap-3 p-4">
+        <div class="flex items-center justify-between">
+          <span class="t-fuerte" id="semana-rango">1 al 7 de diciembre</span>
+          <span class="flex">
+            <button class="w-9 h-9 grid place-items-center text-suave disabled:opacity-30" type="button" id="semana-antes" aria-label="Semana anterior">
+              <svg class="w-5 h-5"><use href="#i-atras"/></svg>
+            </button>
+            <button class="w-9 h-9 grid place-items-center text-suave disabled:opacity-30" type="button" id="semana-despues" aria-label="Semana siguiente">
+              <svg class="w-5 h-5"><use href="#i-flecha"/></svg>
+            </button>
+          </span>
+        </div>
+        <!-- app.js llena los 7 días usando el molde <template id="tpl-dia"> -->
+        <div class="flex gap-1.5" id="dias-semana"></div>
+        <div class="flex items-center gap-4 t-nota text-suave">
+          <span class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-lado"></span>Hubo paseo</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-lado"></span>Día que estás viendo</span>
+        </div>
+      </div>
+
+      <!-- El mapa: cada foto del día elegido, puesta donde se sacó -->
+      <div class="relative">
+        <div class="mapa h-[300px]" id="mapa-semana"></div>
+        <p class="absolute inset-0 z-[500] grid place-items-center p-6 text-center rounded-[20px] t-fuerte text-suave"
+           style="background: rgba(11, 10, 9, .78)" id="semana-sin-paseo" hidden>Ese día no hubo paseo.</p>
+      </div>
+
+      <!-- La foto elegida en el mapa. Tocala para verla grande. -->
+      <button class="tarjeta flex items-center gap-3 p-4" type="button" id="semana-foto" hidden>
+        <span class="flex-1 min-w-0 flex flex-col gap-1">
+          <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="t-subtitulo" id="semana-foto-titulo">Lunes 7 · 14:20</span>
+            <span class="etiqueta t-nota">Hora del servidor
+              <svg class="w-3 h-3" aria-hidden="true"><use href="#i-check"/></svg>
+            </span>
+          </span>
+          <span class="t-secundario text-suave" id="semana-foto-texto">Foto 2 de 3 · Paseado por Juan</span>
+        </span>
+        <svg class="w-5 h-5 shrink-0 text-suave" aria-hidden="true"><use href="#i-flecha"/></svg>
+      </button>
     </section>
 
-    <!-- ============ PANTALLA 9 · DUEÑO: DETALLE DEL DÍA ============ -->
+    <!-- ============ PANTALLA 12 · DUEÑO: LA FOTO DEL PASEO ============ -->
     <section class="pantalla" data-pantalla="detalle" hidden>
       <header class="flex items-center justify-between">
         <button class="w-11 h-11 -ml-3 grid place-items-center" type="button" data-ir="semana" aria-label="Volver a la semana">
@@ -367,7 +544,7 @@
         </button>
         <span class="etiqueta t-nota">DUEÑO</span>
       </header>
-      <h1 class="t-titulo" id="detalle-dia">Lunes 7</h1>
+      <h1 class="t-titulo" id="detalle-dia">Toby · Lunes 7</h1>
       <!-- Si la foto no tiene imagen (las de ejemplo), se ve "Foto de ejemplo" -->
       <div class="relative w-full h-72 rounded-3xl bg-superficie grid place-items-center overflow-hidden" style="border: 2px solid var(--lado)">
         <span class="t-secundario text-suave">Foto de ejemplo</span>
@@ -391,30 +568,41 @@
   </main>
 
   <!-- ============ 8. MOLDES QUE USA app.js ============ -->
-  <!-- Molde de una tarjeta de perro -->
+  <!-- Molde de un perro en la lista del paseador (tocarlo abre la cámara) -->
   <template id="tpl-perro">
-    <li class="tarjeta flex items-center gap-3 p-4">
-      <span class="w-12 h-12 shrink-0 rounded-full grid place-items-center t-subtitulo text-lado" style="box-shadow: inset 0 0 0 2px var(--lado)" data-inicial></span>
-      <span class="flex-1 min-w-0">
-        <span class="block t-fuerte" data-nombre></span>
-        <span class="block t-secundario text-suave" data-info></span>
-      </span>
-      <span class="t-nota" data-estado></span>
+    <li>
+      <button class="tarjeta flex items-center gap-3 p-4" type="button">
+        <span class="w-12 h-12 shrink-0 rounded-full grid place-items-center t-subtitulo text-lado" style="box-shadow: inset 0 0 0 2px var(--lado)" data-inicial></span>
+        <span class="flex-1 min-w-0">
+          <span class="block t-fuerte" data-nombre></span>
+          <span class="block t-secundario text-suave truncate" data-info></span>
+        </span>
+        <span class="t-nota shrink-0" data-estado></span>
+      </button>
     </li>
   </template>
 
-  <!-- Molde de una fila de la semana -->
-  <template id="tpl-dia">
+  <!-- Molde de un perro en "Mis perros" (tocarlo abre su semana) -->
+  <template id="tpl-mi-perro">
     <li>
-      <button class="tarjeta w-full flex items-center gap-4 px-4 py-3 text-left rounded-2xl" type="button">
-        <span class="w-11 h-11 shrink-0 rounded-xl flex flex-col items-center justify-center leading-none" data-caja>
-          <span class="t-nota" data-corto></span>
-          <span class="t-fuerte" data-numero></span>
+      <button class="tarjeta flex items-center gap-3 p-4" type="button">
+        <span class="w-12 h-12 shrink-0 rounded-full grid place-items-center t-subtitulo text-lado" style="box-shadow: inset 0 0 0 2px var(--lado)" data-inicial></span>
+        <span class="flex-1 min-w-0">
+          <span class="block t-fuerte" data-nombre></span>
+          <span class="block t-secundario text-suave truncate" data-info></span>
         </span>
-        <span class="flex-1 t-fuerte" data-nombre></span>
-        <span class="t-etiqueta" data-fotos></span>
+        <svg class="w-5 h-5 shrink-0 text-suave" aria-hidden="true"><use href="#i-flecha"/></svg>
       </button>
     </li>
+  </template>
+
+  <!-- Molde de un día del calendario -->
+  <template id="tpl-dia">
+    <button class="dia" type="button" aria-pressed="false">
+      <span class="t-nota" data-corto></span>
+      <span class="t-fuerte" data-numero></span>
+      <span class="punto" data-punto></span>
+    </button>
   </template>
 
   <!-- ============ 9. SCRIPTS: primero Leaflet, después nuestra app ============ -->
